@@ -4,8 +4,8 @@
 
 - Họ và tên: Phạm Công Dũng
 - MSSV: 2A202603428
-- Link repo và commit code đã chạy: https://github.com/dungpham108/K5-L3A-Track3-Day18-PhamCongDung-2A202603428-MemorySystems4Agent — commit `4329a564c785a46d4b5ed1cf8c393f7d12288fe0` (code, test và ba file log trong `lab/results/` cùng nằm ở commit này; báo cáo được cập nhật ở commit sau, không sửa code). Bản nộp đầu là commit `9099602`; commit `4329a56` sửa các lỗi tìm thấy khi rà soát lại và thêm bonus B2 (xem mục "Lỗi đã tìm và sửa").
-- Môi trường: Windows 11 Home (10.0.26200), Python 3.13.3, venv mới chỉ cài `lab/config/requirements.txt` (pytest 8.4.2, python-dotenv 1.0.1, tabulate 0.9.0). Không dùng API key, không bật live mode.
+- Link repo và commit code đã chạy: https://github.com/dungpham108/K5-L3A-Track3-Day18-PhamCongDung-2A202603428-MemorySystems4Agent — commit `8140381635909abf0fbfc126447757a8af01ea17` (code, test và các file log trong `lab/results/` cùng nằm ở commit này; báo cáo được cập nhật ở commit sau, không sửa code). Bản nộp đầu là commit `9099602`; commit `4329a56` sửa các lỗi tìm thấy khi rà soát lại và thêm bonus B2 (xem mục "Lỗi đã tìm và sửa"); commit `8140381` thêm bonus B3 (live mode). Phần live không làm đổi kết quả offline: `lab/results/benchmark.txt` giống từng byte trước và sau khi thêm.
+- Môi trường: Windows 11 Home (10.0.26200), Python 3.13.3, venv mới chỉ cài `lab/config/requirements.txt` (pytest 8.4.2, python-dotenv 1.0.1, tabulate 0.9.0). Phần bắt buộc không dùng API key. Riêng bonus B3 dùng một venv **khác**, cài `lab/config/requirements-live.txt` (langchain 1.5.2, langchain-google-genai 4.5.4, google-genai 3.6.1).
 - Lệnh đã chạy từ root (Git Bash, có `set -o pipefail`, mã thoát đều bằng 0):
 
 ```bash
@@ -13,9 +13,9 @@ python -m venv .venv && source .venv/Scripts/activate
 python -m pip install -r lab/config/requirements.txt
 python lab/tools/check_frozen.py                      # FROZEN OK: 39/39
 python lab/tools/test_lab.py lab/tests/autograder -q  # 27 passed  → lab/results/pytest-core.txt
-python lab/tools/test_lab.py lab/tests/student -q     # 12 passed  → lab/results/pytest-student.txt
+python lab/tools/test_lab.py lab/tests/student -q     # 16 passed  → lab/results/pytest-student.txt
 python lab/src/benchmark.py                           # → lab/results/benchmark.txt
-python lab/tools/test_lab.py -q                       # 59 passed (27 autograder + 12 cá nhân + 20 hạ tầng)
+python lab/tools/test_lab.py -q                       # 63 passed (27 autograder + 16 cá nhân + 20 hạ tầng)
 ```
 
 ## Thiết kế CP1–CP3
@@ -150,6 +150,14 @@ File bổ sung `lab/tests/student/test_extra_cases.py` chứa:
 - summary giữ chủ đề ("Kubernetes 1.31", "PostgreSQL") sau khi ghi chú nguyên văn đã trôi đi;
 - test bonus B1 và B2 (decay bật/tắt).
 
+File `lab/tests/student/test_live_wiring.py` kiểm tra đường live của bonus B3 bằng một chat model giả, không gọi mạng và không cần key:
+- Advanced đưa `User.md` vào system prompt;
+- fact vẫn được ghi bằng extractor luật, không phụ thuộc câu trả lời của LLM;
+- prompt ước lượng khớp đúng phần văn bản gửi đi;
+- Baseline gửi đủ lịch sử của thread;
+- lỗi tạm thời được thử lại và key bị che trong thông báo lỗi;
+- khi `force_offline=True` thì không bao giờ tạo model live.
+
 **Kiểm tra test có bắt lỗi** (mutation test thủ công). Tôi cố ý sửa code thành phiên bản sai, chạy nhóm test cá nhân, rồi khôi phục bản gốc. Cả 5 biến thể đều bị bắt:
 
 1. Baseline dùng chung một session cho mọi thread: 3 test fail.
@@ -175,7 +183,7 @@ Với các phần thêm ở lần rà soát sau, ba biến thể nữa cũng b�
 
   Bằng chứng: các test tương ứng trong `test_extra_cases.py`. Recall trên hai dataset vẫn là 1.0. Số prompt của Advanced đổi nhẹ: Stress tăng từ 9135 lên 9322 vì summary có thêm dòng `Topics:`; Standard giảm từ 25811 xuống 25606 vì câu xác nhận giờ chỉ nhắc fact vừa trích, không in lại cả danh sách đã gộp.
 
-Log: [`lab/results/pytest-core.txt`](../../lab/results/pytest-core.txt) (27 passed), [`lab/results/pytest-student.txt`](../../lab/results/pytest-student.txt) (12 passed).
+Log: [`lab/results/pytest-core.txt`](../../lab/results/pytest-core.txt) (27 passed), [`lab/results/pytest-student.txt`](../../lab/results/pytest-student.txt) (16 passed).
 
 ## Bonus và tự đánh giá
 
@@ -187,7 +195,58 @@ Log: [`lab/results/pytest-core.txt`](../../lab/results/pytest-core.txt) (27 pass
   - `test_memory_decay_disabled_by_default` kiểm tra rằng khi tắt decay, fact còn nguyên và không có file meta.
 
   Tác động lên recall: benchmark chạy với decay tắt nên số liệu không đổi. Nếu bật decay với TTL ngắn hơn khoảng cách giữa các phiên, recall của preference sẽ giảm. Rủi ro chính là quên một fact vẫn còn đúng chỉ vì user không nhắc lại, ví dụ món ăn yêu thích ít khi được nói tới. Vì vậy decay chỉ áp cho preference mềm và mặc định tắt.
-- **B3 — Live mode**: không thực hiện. Core luôn offline, không có log live và không có secret.
+- **B3 — Live mode (đã làm, Gemini).**
+
+  **Cách bật.** Copy `lab/config/env.example` thành `.env` ở root và điền:
+
+  ```
+  LAB_FORCE_OFFLINE=0
+  LLM_PROVIDER=gemini
+  LLM_MODEL=gemini-3.5-flash-lite
+  GEMINI_API_KEY=...
+  ```
+
+  `.env` đã nằm trong `.gitignore` và không được commit. Model `gemini-2.5-flash` không dùng được vì Google báo 404 *no longer available to new users*, nên tôi chọn `gemini-3.5-flash-lite` theo gợi ý trong thông báo lỗi đó.
+
+  **Lệnh chạy** (trong venv live):
+
+  ```bash
+  python lab/src/benchmark.py --live --suite stress   > lab/results/benchmark-live-stress.txt
+  python lab/src/benchmark.py --live --suite standard > lab/results/benchmark-live-standard.txt
+  ```
+
+  **Thiết kế.**
+  - Agent khởi tạo model qua `build_chat_model(config.model)` khi `config.live_mode` bật và `force_offline=False`.
+  - Ba lớp memory (recent, `User.md`, summary) vẫn do agent tự quản lý, nên offline và live dùng chung một pipeline. Chỉ bước sinh câu trả lời khác nhau: Advanced đưa `User.md` và summary vào system prompt, còn Baseline gửi toàn bộ lịch sử của thread.
+  - `User.md` vẫn được ghi bằng extractor luật, không để LLM tự ghi memory bền vững. Lý do: LLM có thể ghi sai, và cách này giúp so sánh offline/live trên cùng nội dung hồ sơ.
+  - `invoke_live` thử lại khi gặp lỗi tạm thời (429/503) và che key trong mọi thông báo lỗi.
+  - Tôi đã quét toàn bộ file log, code và báo cáo: không file nào chứa key.
+
+  **Kết quả so sánh offline/live**, chép từ hai file log live. Mỗi suite chạy live **một lần**. Model bỏ qua `temperature` nên kết quả live **không** lặp lại từng byte như offline.
+
+  | Suite | Agent | Agent tokens | Prompt tokens (ước lượng) | Recall | Quality | Compactions | Provider input / output tokens | Latency TB |
+  |---|---|---:|---:|---:|---:|---:|---:|---:|
+  | Stress | Baseline offline | 2742 | 22756 | 0 | 1 | 0 | – | – |
+  | Stress | Advanced offline | 2761 | 9322 | 1 | 5 | 12 | – | – |
+  | Stress | Baseline live | 4861 | 37781 | 0 | 1.33 | 0 | 41514 / 2862 | 8.17 s |
+  | Stress | Advanced live | 4677 | 14040 | 1 | 5 | 28 | 15985 / 2570 | 2.83 s |
+  | Standard | Baseline offline | 2677 | 14002 | 0 | 1 | 0 | – | – |
+  | Standard | Advanced offline | 2666 | 25606 | 1 | 5 | 0 | – | – |
+  | Standard | Baseline live | 5891 | 25843 | 0.036 | 1.86 | 0 | 28966 / 4850 | 2.71 s |
+  | Standard | Advanced live | 11830 | 52616 | 1 | 5 | 37 | 63328 / 12495 | 3.15 s |
+
+  **Nhận xét.**
+  - **Recall.** Advanced live vẫn đạt 1.0 ở cả hai suite. LLM đọc đúng hồ sơ và trả lời theo style bullet đã lưu. Baseline live gần như bằng 0. Ca duy nhất được 0.5 (Standard, conv-05) là vì câu trả lời lặp lại chữ "DũngCT" có sẵn trong câu hỏi, trong khi câu đó nói rằng nó không biết DũngCT. Đây là ví dụ thật cho giới hạn của recall so khớp chuỗi.
+  - **Correction khi chạy live.** Câu trả lời live cho câu hỏi "Nếu ai đó nhắc Huế, Hà Nội hay product manager…" đúng (Đà Nẵng, MLOps engineer) nhưng có thêm dòng "Huế, Hà Nội, Product manager: Chưa biết". Recall vẫn được 1, dù câu trả lời lặp lại giá trị cũ. Offline không mắc lỗi này vì chỉ in giá trị hiện hành.
+  - **Chi phí.** Câu trả lời live dài hơn nhiều: agent tokens tăng khoảng 1.7–4.4 lần so với offline. Vì câu trả lời được đưa lại vào lịch sử, Advanced live compact nhiều hơn (Standard 37 lần so với 0, Stress 28 lần so với 12). Prompt của Advanced live ở Standard lên tới 52616 token, gấp đôi Baseline live. Ở hội thoại ngắn, chi phí cố định của hồ sơ cộng với câu trả lời dài khiến Advanced đắt hơn. Ở Stress, Advanced live vẫn chỉ dùng 38% input token của Baseline live (15985 so với 41514), và nhanh hơn (2.83 s so với 8.17 s mỗi lượt).
+  - **Độ lệch của estimator.** Token do provider báo về cao hơn ước lượng `len/4` khoảng 10–20% (ví dụ 41514 so với 37781, hay 63328 so với 52616). Vì vậy ước lượng offline chỉ dùng để so sánh giữa hai agent, không dùng để tính hóa đơn.
+  - **Giá.** Tôi không ghi số tiền vì không có bảng giá đã kiểm chứng. Chi phí thực bằng số token ở trên nhân với đơn giá trên trang giá của Google tại thời điểm chạy.
+  - **Rủi ro.**
+    - Gửi hồ sơ người dùng lên dịch vụ bên ngoài. Tôi chỉ dùng dữ liệu mẫu của đề, không dùng dữ liệu cá nhân thật.
+    - Câu trả lời live không lặp lại được từng byte.
+    - Có giới hạn tần suất gọi (một lần thử lại ở Baseline live trên Standard) và độ trễ cao (lần gọi đầu mất khoảng 15 s).
+    - Model có thể bị Google ngừng cung cấp.
+    - Phần bắt buộc vẫn chạy được hoàn toàn offline; người chấm không cần key.
 
 **Tự chấm** (TA chấm chính thức):
 
@@ -206,12 +265,12 @@ Log: [`lab/results/pytest-core.txt`](../../lab/results/pytest-core.txt) (27 pass
 | | **Bắt buộc** | **97/100** | |
 | B1 | Confidence threshold | 2/3 | có đối chứng; ngưỡng/từ rào đón chưa hiệu chỉnh |
 | B2 | Memory decay | 2/3 | test thời gian xác định, có đối chứng bật/tắt; TTL chưa hiệu chỉnh |
-| B3 | Live mode | 0/4 | không làm |
-| | **Bonus** | **4/10** | |
+| B3 | Live mode | 3/4 | có code dùng provider config, log đã che secret, so sánh offline/live, chi phí và rủi ro; mỗi suite chỉ chạy live một lần |
+| | **Bonus** | **7/10** | |
 
 ## AI, tài liệu tham khảo và khó khăn
 
-- **Công cụ AI**: Claude Code (model Claude Opus 5.5) chạy trong repo này. AI đã đọc đề và hợp đồng, sinh phần lớn code của bốn module `lab/src/*.py`, viết test cá nhân, chạy test và benchmark, và soạn báo cáo này. Mọi số liệu trong báo cáo được chép từ log do code ở commit đã nêu sinh ra; không có số liệu ước đoán.
+- **Công cụ AI**: Claude Code (model Claude Opus 5.5) chạy trong repo này. AI đã đọc đề và hợp đồng, sinh phần lớn code của bốn module `lab/src/*.py`, viết test cá nhân, chạy test và benchmark (gồm cả lần chạy live với Gemini), và soạn báo cáo này. Mọi số liệu trong báo cáo được chép từ log do code ở commit đã nêu sinh ra; không có số liệu ước đoán.
 - **Cách kiểm chứng**: chạy `check_frozen.py` (39/39 khớp, không sửa file khóa hay manifest); chạy autograder, test cá nhân và toàn suite; chạy benchmark hai lần rồi so `cmp`; chạy mutation test thủ công như mô tả ở CP5; đọc từng câu trả lời recall trong `benchmark.txt` và đối chiếu với nội dung `User.md`.
 - **Tài liệu tham khảo**: chỉ dùng tài liệu trong repo đề (`docs/contracts.md`, `docs/CHECKPOINTS.md`, `docs/student_guide.md`, `docs/RUBRIC.md`) và helper `lab/src/vi_text.py`. Không dùng ví dụ Mem0/LangGraph trong `docs/references/` cho phần core.
 - **Khó khăn**:
