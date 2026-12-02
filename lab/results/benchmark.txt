@@ -1,0 +1,92 @@
+## Standard benchmark
+Dataset: lab/raw-data/conversations.json | conversations=10 | turns=101 | recall questions=14 | compact threshold=600 tokens, keep=4 messages
+
+| Agent    |   Agent tokens only |   Prompt tokens processed |   Cross-session recall |   Response quality |   Memory growth (bytes) |   Compactions |
+|----------|---------------------|---------------------------|------------------------|--------------------|-------------------------|---------------|
+| Baseline |                2677 |                     14002 |                      0 |                  1 |                       0 |             0 |
+| Advanced |                2719 |                     25811 |                      1 |                  5 |                     541 |             0 |
+
+Recall details:
+[Baseline]
+  conv-01 | recall=0.0 quality=1.00 | Q: Mình tên gì và đồ uống yêu thích là gì?
+      A: Tên: chưa có thông tin; Đồ uống yêu thích: chưa có thông tin.
+  conv-02 | recall=0.0 quality=1.00 | Q: Nhắc lại style trả lời mình thích và đồ uống yêu thích của mình.
+      A: Style trả lời mong muốn: chưa có thông tin; Đồ uống yêu thích: chưa có thông tin.
+  conv-02 | recall=0.0 quality=1.00 | Q: Tên mình là gì và mình thích kiểu trả lời như thế nào?
+      A: Tên: chưa có thông tin; Style trả lời mong muốn: chưa có thông tin.
+  conv-03 | recall=0.0 quality=1.00 | Q: Hiện tại mình đang ở đâu?
+      A: Nơi ở hiện tại: chưa có thông tin.
+  conv-04 | recall=0.0 quality=1.00 | Q: Món ăn yêu thích của mình là gì và mình nuôi con gì?
+      A: Món ăn yêu thích: chưa có thông tin; Thú cưng: chưa có thông tin.
+  conv-05 | recall=0.0 quality=1.00 | Q: Bạn biết DũngCT là ai không? Hãy nhắc ngắn gọn tên và mối quan tâm chính của mình.
+      A: Tên: chưa có thông tin; Nghề nghiệp hiện tại: chưa có thông tin; Nơi ở hiện tại: chưa có thông tin; Mối quan tâm kỹ thuật: chưa có thông tin.
+  conv-06 | recall=0.0 quality=1.00 | Q: Hiện tại mình làm nghề gì và mình còn ở Huế không?
+      A: Nghề nghiệp hiện tại: chưa có thông tin; Nơi ở hiện tại: chưa có thông tin.
+  conv-06 | recall=0.0 quality=1.00 | Q: Nếu phải chọn giữa nghề cũ và nghề mới, nghề hiện tại của mình là gì?
+      A: Nghề nghiệp hiện tại: chưa có thông tin.
+  conv-07 | recall=0.0 quality=1.00 | Q: Mình thích style trả lời như thế nào và hiện đang ở đâu?
+      A: Nơi ở hiện tại: chưa có thông tin; Style trả lời mong muốn: chưa có thông tin.
+  conv-08 | recall=0.0 quality=1.00 | Q: Đồ uống và món ăn yêu thích của mình là gì?
+      A: Đồ uống yêu thích: chưa có thông tin; Món ăn yêu thích: chưa có thông tin.
+  conv-08 | recall=0.0 quality=1.00 | Q: Hiện tại mình đang ở đâu và mình nuôi con gì?
+      A: Nơi ở hiện tại: chưa có thông tin; Thú cưng: chưa có thông tin.
+  conv-09 | recall=0.0 quality=1.00 | Q: Tóm tắt ngắn về mình: tên, nghề nghiệp hiện tại và hai mối quan tâm kỹ thuật chính.
+      A: Tên: chưa có thông tin; Nghề nghiệp hiện tại: chưa có thông tin; Nơi ở hiện tại: chưa có thông tin; Mối quan tâm kỹ thuật: chưa có thông tin.
+  conv-10 | recall=0.0 quality=1.00 | Q: Nhắc lại giúp mình: tên, nơi ở hiện tại, nghề nghiệp hiện tại, đồ uống yêu thích và style trả lời mình thích.
+      A: Tên: chưa có thông tin; Nghề nghiệp hiện tại: chưa có thông tin; Nơi ở hiện tại: chưa có thông tin; Style trả lời mong muốn: chưa có thông tin; Đồ uống yêu thích: chưa có thông tin.
+  conv-10 | recall=0.0 quality=1.00 | Q: Nhắc lại giúp mình: tên, món ăn yêu thích và mình nuôi con gì.
+      A: Tên: chưa có thông tin; Món ăn yêu thích: chưa có thông tin; Thú cưng: chưa có thông tin.
+[Advanced]
+  conv-01 | recall=1.0 quality=5.00 | Q: Mình tên gì và đồ uống yêu thích là gì?
+      A: Tên: DũngCT; Đồ uống yêu thích: cà phê sữa đá.
+  conv-02 | recall=1.0 quality=5.00 | Q: Nhắc lại style trả lời mình thích và đồ uống yêu thích của mình.
+      A: - Style trả lời mong muốn: ngắn gọn; rõ ý; có ví dụ thực tế; dạng bullet / - Đồ uống yêu thích: cà phê sữa đá
+  conv-02 | recall=1.0 quality=5.00 | Q: Tên mình là gì và mình thích kiểu trả lời như thế nào?
+      A: - Tên: DũngCT / - Style trả lời mong muốn: ngắn gọn; rõ ý; có ví dụ thực tế; dạng bullet
+  conv-03 | recall=1.0 quality=5.00 | Q: Hiện tại mình đang ở đâu?
+      A: - Nơi ở hiện tại: Huế
+  conv-04 | recall=1.0 quality=5.00 | Q: Món ăn yêu thích của mình là gì và mình nuôi con gì?
+      A: - Món ăn yêu thích: mì Quảng / - Thú cưng: corgi tên Bơ
+  conv-05 | recall=1.0 quality=5.00 | Q: Bạn biết DũngCT là ai không? Hãy nhắc ngắn gọn tên và mối quan tâm chính của mình.
+      A: - Tên: DũngCT / - Nghề nghiệp hiện tại: backend engineer / - Nơi ở hiện tại: Huế / - Mối quan tâm kỹ thuật: Python; AI ứng dụng; RAG
+  conv-06 | recall=1.0 quality=5.00 | Q: Hiện tại mình làm nghề gì và mình còn ở Huế không?
+      A: - Nghề nghiệp hiện tại: MLOps engineer / - Nơi ở hiện tại: Huế
+  conv-06 | recall=1.0 quality=5.00 | Q: Nếu phải chọn giữa nghề cũ và nghề mới, nghề hiện tại của mình là gì?
+      A: - Nghề nghiệp hiện tại: MLOps engineer
+  conv-07 | recall=1.0 quality=5.00 | Q: Mình thích style trả lời như thế nào và hiện đang ở đâu?
+      A: - Nơi ở hiện tại: Huế / - Style trả lời mong muốn: ngắn gọn; rõ ý; có ví dụ thực tế; dạng bullet; có ví dụ thực chiến; nhấn trade-off; có cấu trúc
+  conv-08 | recall=1.0 quality=5.00 | Q: Đồ uống và món ăn yêu thích của mình là gì?
+      A: - Đồ uống yêu thích: cà phê sữa đá / - Món ăn yêu thích: mì Quảng
+  conv-08 | recall=1.0 quality=5.00 | Q: Hiện tại mình đang ở đâu và mình nuôi con gì?
+      A: - Nơi ở hiện tại: Huế / - Thú cưng: corgi tên Bơ
+  conv-09 | recall=1.0 quality=5.00 | Q: Tóm tắt ngắn về mình: tên, nghề nghiệp hiện tại và hai mối quan tâm kỹ thuật chính.
+      A: - Tên: DũngCT / - Nghề nghiệp hiện tại: MLOps engineer / - Nơi ở hiện tại: Huế / - Mối quan tâm kỹ thuật: Python; AI ứng dụng; RAG
+  conv-10 | recall=1.0 quality=5.00 | Q: Nhắc lại giúp mình: tên, nơi ở hiện tại, nghề nghiệp hiện tại, đồ uống yêu thích và style trả lời mình thích.
+      A: - Tên: DũngCT / - Nghề nghiệp hiện tại: MLOps engineer / - Nơi ở hiện tại: Huế / - Style trả lời mong muốn: ngắn gọn; rõ ý; có ví dụ thực tế; dạng bullet; có ví dụ thực chiến; nhấn trade-off; có cấu trúc / - Đồ uống yêu thích: cà phê sữa đá
+  conv-10 | recall=1.0 quality=5.00 | Q: Nhắc lại giúp mình: tên, món ăn yêu thích và mình nuôi con gì.
+      A: - Tên: DũngCT / - Món ăn yêu thích: mì Quảng / - Thú cưng: corgi tên Bơ
+
+## Long-context stress benchmark
+Dataset: lab/raw-data/advanced_long_context.json | conversations=1 | turns=16 | recall questions=3 | compact threshold=600 tokens, keep=4 messages
+
+| Agent    |   Agent tokens only |   Prompt tokens processed |   Cross-session recall |   Response quality |   Memory growth (bytes) |   Compactions |
+|----------|---------------------|---------------------------|------------------------|--------------------|-------------------------|---------------|
+| Baseline |                2742 |                     22756 |                      0 |                  1 |                       0 |             0 |
+| Advanced |                2769 |                      9135 |                      1 |                  5 |                     365 |            12 |
+
+Recall details:
+[Baseline]
+  stress-01 | recall=0.0 quality=1.00 | Q: Sang thread mới rồi, nhắc lại giúp mình tên, nghề nghiệp hiện tại, nơi ở hiện tại và style trả lời mình thích.
+      A: Tên: chưa có thông tin; Nghề nghiệp hiện tại: chưa có thông tin; Nơi ở hiện tại: chưa có thông tin; Style trả lời mong muốn: chưa có thông tin.
+  stress-01 | recall=0.0 quality=1.00 | Q: Nếu ai đó nhắc Huế, Hà Nội hay product manager, đâu mới là nghề nghiệp và nơi ở hiện tại của mình?
+      A: Nghề nghiệp hiện tại: chưa có thông tin; Nơi ở hiện tại: chưa có thông tin.
+  stress-01 | recall=0.0 quality=1.00 | Q: Nhắc lại giúp mình tên và style trả lời mình thích trong stress test này.
+      A: Tên: chưa có thông tin; Style trả lời mong muốn: chưa có thông tin.
+[Advanced]
+  stress-01 | recall=1.0 quality=5.00 | Q: Sang thread mới rồi, nhắc lại giúp mình tên, nghề nghiệp hiện tại, nơi ở hiện tại và style trả lời mình thích.
+      A: - Tên: DũngCT Stress / - Nghề nghiệp hiện tại: MLOps engineer / - Nơi ở hiện tại: Đà Nẵng / - Style trả lời mong muốn: 3 bullet; ngắn gọn; nhấn trade-off; có ví dụ thực chiến; có cấu trúc
+  stress-01 | recall=1.0 quality=5.00 | Q: Nếu ai đó nhắc Huế, Hà Nội hay product manager, đâu mới là nghề nghiệp và nơi ở hiện tại của mình?
+      A: - Nghề nghiệp hiện tại: MLOps engineer / - Nơi ở hiện tại: Đà Nẵng
+  stress-01 | recall=1.0 quality=5.00 | Q: Nhắc lại giúp mình tên và style trả lời mình thích trong stress test này.
+      A: - Tên: DũngCT Stress / - Style trả lời mong muốn: 3 bullet; ngắn gọn; nhấn trade-off; có ví dụ thực chiến; có cấu trúc
+
