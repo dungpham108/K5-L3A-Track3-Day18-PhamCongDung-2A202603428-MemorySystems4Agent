@@ -4,7 +4,7 @@ Dataset: lab/raw-data/conversations.json | conversations=10 | turns=101 | recall
 | Agent    |   Agent tokens only |   Prompt tokens processed |   Cross-session recall |   Response quality |   Memory growth (bytes) |   Compactions |
 |----------|---------------------|---------------------------|------------------------|--------------------|-------------------------|---------------|
 | Baseline |                2677 |                     14002 |                      0 |                  1 |                       0 |             0 |
-| Advanced |                2719 |                     25811 |                      1 |                  5 |                     541 |             0 |
+| Advanced |                2666 |                     25606 |                      1 |                  5 |                     541 |             0 |
 
 Recall details:
 [Baseline]
@@ -72,7 +72,7 @@ Dataset: lab/raw-data/advanced_long_context.json | conversations=1 | turns=16 | 
 | Agent    |   Agent tokens only |   Prompt tokens processed |   Cross-session recall |   Response quality |   Memory growth (bytes) |   Compactions |
 |----------|---------------------|---------------------------|------------------------|--------------------|-------------------------|---------------|
 | Baseline |                2742 |                     22756 |                      0 |                  1 |                       0 |             0 |
-| Advanced |                2769 |                      9135 |                      1 |                  5 |                     365 |            12 |
+| Advanced |                2761 |                      9322 |                      1 |                  5 |                     365 |            12 |
 
 Recall details:
 [Baseline]

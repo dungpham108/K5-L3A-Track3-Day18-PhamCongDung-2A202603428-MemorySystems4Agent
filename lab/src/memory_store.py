@@ -26,6 +26,8 @@ PROFILE_FIELDS = {
 # Field nhiều giá trị: fact mới được hợp (union) với giá trị cũ thay vì ghi đè.
 LIST_FIELDS = ("interests", "response_style")
 LIST_SEPARATOR = "; "
+# Hậu tố key cho yêu cầu bỏ mục khỏi field danh sách ("đừng dùng bullet nữa").
+REMOVE_SUFFIX = "_remove"
 MAX_LIST_ITEMS = 8
 
 
@@ -129,10 +131,13 @@ class UserProfileStore:
         current = self.facts(user_id)
         merged = merge_facts(current, updates)
         changed = {k: v for k, v in merged.items() if current.get(k) != v}
-        if not changed:
+        removed = [k for k in current if k not in merged]
+        if not changed and not removed:
             return {}
+        for key in removed:
+            self.remove_fact(user_id, key)
         content = self.read_text(user_id)
-        if not content.strip():
+        if changed and not content.strip():
             content = PROFILE_HEADER
             self.write_text(user_id, content)
         for key, value in changed.items():
@@ -145,7 +150,15 @@ class UserProfileStore:
             if not text.endswith("\n"):
                 text += "\n"
             self.write_text(user_id, text + new_line + "\n")
-        return changed
+        return {**changed, **{f"{key}{REMOVE_SUFFIX}": current[key] for key in removed}}
+
+    def remove_fact(self, user_id: str, key: str) -> bool:
+        """Xoá dòng fact của `key` khỏi User.md (dùng edit_text). Trả về True nếu có xoá."""
+
+        line = _find_fact_line(self.read_text(user_id), key)
+        if line is None:
+            return False
+        return self.edit_text(user_id, line + "\n", "") or self.edit_text(user_id, line, "")
 
 
 def _fact_line(key: str, value: str) -> str:
@@ -171,13 +184,34 @@ def _split_list(value: str) -> list[str]:
     return [item.strip() for item in value.split(";") if item.strip()]
 
 
+def _matches_removal(item: str, removal: str) -> bool:
+    item_cf, removal_cf = item.casefold(), removal.casefold()
+    if removal_cf == "dạng bullet":
+        return item_cf.endswith("bullet")
+    return item_cf == removal_cf or item_cf.startswith(removal_cf + " ")
+
+
 def merge_facts(current: dict[str, str], updates: dict[str, str]) -> dict[str, str]:
-    """Gộp fact: field đơn → fact mới thay fact cũ (correction); field danh sách → hợp."""
+    """Gộp fact: field đơn → fact mới thay fact cũ (correction); field danh sách → hợp.
+
+    Key dạng `<field>_remove` (chỉ cho field danh sách) xoá các mục tương ứng; nếu danh sách
+    rỗng thì field bị xoá khỏi kết quả.
+    """
 
     merged = dict(current)
     for key, value in updates.items():
         value = normalize_text(value)
         if not value:
+            continue
+        if key.endswith(REMOVE_SUFFIX):
+            base = key[: -len(REMOVE_SUFFIX)]
+            if base in LIST_FIELDS and merged.get(base):
+                removals = _split_list(value)
+                items = [i for i in _split_list(merged[base]) if not any(_matches_removal(i, r) for r in removals)]
+                if items:
+                    merged[base] = LIST_SEPARATOR.join(items)
+                else:
+                    merged.pop(base)
             continue
         if key in LIST_FIELDS and merged.get(key):
             items = _split_list(merged[key])
@@ -268,7 +302,8 @@ def _capitalized_run(text: str) -> str:
 
 def _extract_name(sentence: str) -> str:
     match = re.search(
-        rf"(?:\btên (?:của )?{_PRONOUN} là|\b{_PRONOUN} tên là|\bgọi {_PRONOUN} là|^{_PRONOUN} là)\s+(.+)",
+        rf"(?:\btên (?:của )?{_PRONOUN} là|\b{_PRONOUN} tên là|\bgọi {_PRONOUN} là|^{_PRONOUN} là"
+        rf"|\bđổi tên (?:thành|sang)|\btên mới (?:của {_PRONOUN} )?là)\s+(.+)",
         sentence,
         re.I,
     )
@@ -319,7 +354,8 @@ def _extract_profession(sentence: str) -> str:
     return found
 
 
-_STYLE_CUE = re.compile(r"\b(?:trả lời|giải thích|style|trình bày|câu trả lời)\b", re.I)
+_STYLE_CUE = re.compile(r"\b(?:trả lời|giải thích|style|trình bày|câu trả lời|bullet)\b", re.I)
+_STYLE_NEGATION = re.compile(r"\b(?:không cần|đừng|không muốn|bỏ|thôi)\b", re.I)
 _STYLE_DESCRIPTORS = (
     (re.compile(r"\b(?:ngắn gọn|gọn|ngắn)\b", re.I), "ngắn gọn"),
     (re.compile(r"\brõ ý\b", re.I), "rõ ý"),
@@ -330,23 +366,33 @@ _STYLE_DESCRIPTORS = (
 )
 
 
-def _extract_style(sentence: str) -> str:
-    if not _STYLE_CUE.search(sentence):
-        return ""
+def _style_items(clause: str) -> list[str]:
     items: list[str] = []
+    numbered = re.search(r"\b(\d+)\s*bullet", clause, re.I)
+    if numbered:
+        items.append(f"{numbered.group(1)} bullet")
+    elif re.search(r"\bbullet\b", clause, re.I):
+        items.append("dạng bullet")
+    for pattern, label in _STYLE_DESCRIPTORS:
+        if pattern.search(clause):
+            items.append(label)
+    return items
+
+
+def _extract_style(sentence: str) -> tuple[str, str]:
+    """Trả về (thuộc tính style cần thêm, thuộc tính cần bỏ).
+
+    Mệnh đề phủ định ("đừng dùng bullet nữa", "không cần ví dụ thực tế") → mục cần bỏ.
+    """
+
+    if not _STYLE_CUE.search(sentence):
+        return "", ""
+    add: list[str] = []
+    remove: list[str] = []
     for clause in _clauses(sentence):
-        if re.search(r"\b(?:không cần|đừng|không muốn|bỏ)\b", clause, re.I):
-            continue
-        numbered = re.search(r"\b(\d+)\s*bullet", clause, re.I)
-        if numbered:
-            items.append(f"{numbered.group(1)} bullet")
-        elif re.search(r"\bbullet\b", clause, re.I):
-            items.append("dạng bullet")
-        for pattern, label in _STYLE_DESCRIPTORS:
-            if pattern.search(clause):
-                items.append(label)
-    unique = list(dict.fromkeys(items))
-    return LIST_SEPARATOR.join(unique)
+        (remove if _STYLE_NEGATION.search(clause) else add).extend(_style_items(clause))
+    add = [item for item in dict.fromkeys(add) if item not in remove]
+    return LIST_SEPARATOR.join(add), LIST_SEPARATOR.join(dict.fromkeys(remove))
 
 
 _INTEREST_CUE = re.compile(
@@ -355,21 +401,35 @@ _INTEREST_CUE = re.compile(
 )
 
 
-def _extract_interests(sentence: str) -> str:
-    match = _INTEREST_CUE.search(sentence)
-    if not match or re.search(r"\bkhông\s+(?:còn\s+)?(?:thích|quan tâm)\b", sentence, re.I):
-        return ""
-    tail = re.split(r"[.!?]", match.group(1), maxsplit=1)[0]
+_INTEREST_NEGATION = re.compile(
+    r"\b(?:không|hết|chẳng|thôi)\s+(?:còn\s+)?(?:thích|quan tâm(?: đến| tới| về)?)\s+(.+)", re.I
+)
+
+
+def _interest_items(tail: str) -> list[str]:
+    tail = re.split(r"[.!?]", tail, maxsplit=1)[0]
     items = []
     for part in re.split(r",|\svà\s|\shoặc\s", tail):
-        part = normalize_text(part)
+        part = re.sub(r"\s+(?:nữa|lắm)$", "", normalize_text(part), flags=re.I)
         words = part.split()
         if not words or len(words) > 4:
             continue
         # Mối quan tâm kỹ thuật: có ít nhất một từ Latin viết hoa (Python, AI, RAG, MLOps...).
         if any(re.fullmatch(r"[A-Z][A-Za-z0-9+#.-]*", w) for w in words):
             items.append(part)
-    return LIST_SEPARATOR.join(dict.fromkeys(items))
+    return list(dict.fromkeys(items))
+
+
+def _extract_interests(sentence: str) -> tuple[str, str]:
+    """Trả về (mối quan tâm cần thêm, mối quan tâm cần bỏ — "không còn thích X")."""
+
+    negated = _INTEREST_NEGATION.search(sentence)
+    if negated:
+        return "", LIST_SEPARATOR.join(_interest_items(negated.group(1)))
+    match = _INTEREST_CUE.search(sentence)
+    if not match:
+        return "", ""
+    return LIST_SEPARATOR.join(_interest_items(match.group(1))), ""
 
 
 def _extract_favorite(sentence: str, noun: str) -> str:
@@ -401,12 +461,16 @@ def extract_profile_candidates(message: str) -> list[tuple[str, str, float]]:
         if _is_question(sentence):
             continue
         confidence = 0.5 if _HEDGE.search(sentence) else 0.9
+        style_add, style_remove = _extract_style(sentence)
+        interests_add, interests_remove = _extract_interests(sentence)
         extracted = {
             "name": _extract_name(sentence),
             "location": _extract_location(sentence),
             "profession": _extract_profession(sentence),
-            "response_style": _extract_style(sentence),
-            "interests": _extract_interests(sentence),
+            "response_style": style_add,
+            f"response_style{REMOVE_SUFFIX}": style_remove,
+            "interests": interests_add,
+            f"interests{REMOVE_SUFFIX}": interests_remove,
             "favorite_drink": _extract_favorite(sentence, r"đồ uống"),
             "favorite_food": _extract_favorite(sentence, r"món(?: ăn)?"),
             "pet": _extract_pet(sentence),
@@ -428,10 +492,25 @@ def extract_profile_updates(message: str) -> dict[str, str]:
 
 
 def facts_from_candidates(candidates: list[tuple[str, str, float]], threshold: float) -> dict[str, str]:
+    """Gộp các ứng viên đạt ngưỡng; key `_remove` được giữ lại để áp lên hồ sơ đã lưu."""
+
     facts: dict[str, str] = {}
     for key, value, confidence in candidates:
-        if confidence >= threshold:
+        if confidence < threshold:
+            continue
+        if key.endswith(REMOVE_SUFFIX):
+            facts = merge_facts(facts, {key: value})  # bỏ mục đã thêm trước đó trong cùng message
+            previous = _split_list(facts.get(key, ""))
+            facts[key] = LIST_SEPARATOR.join(dict.fromkeys(previous + _split_list(value)))
+        else:
             facts = merge_facts(facts, {key: value})
+            removal = facts.get(f"{key}{REMOVE_SUFFIX}")
+            if removal:  # mục được thêm lại sau khi bị bỏ trong cùng message → không bỏ nữa
+                kept = [r for r in _split_list(removal) if not any(_matches_removal(i, r) for i in _split_list(value))]
+                if kept:
+                    facts[f"{key}{REMOVE_SUFFIX}"] = LIST_SEPARATOR.join(kept)
+                else:
+                    facts.pop(f"{key}{REMOVE_SUFFIX}")
     return facts
 
 
@@ -450,34 +529,68 @@ def _note_for(message: dict[str, str]) -> str:
     return f"{message.get('role', 'user')}: {first}" if first else ""
 
 
-def _render_summary(facts: dict[str, str], notes: list[str]) -> str:
+MAX_TOPICS = 12
+# Cụm tên riêng Latin: ≥ 2 từ viết hoa/số liên tiếp ("Artemis III", "British Columbia", "El Nino")
+# hoặc một từ có ≥ 2 chữ hoa/chữ số ("NASA", "WMO", "X-59", "MLOps").
+_TOPIC = re.compile(r"(?<![\w])[A-Z][A-Za-z0-9.-]*(?:\s+[A-Z0-9][A-Za-z0-9.-]*)*(?![\w])")
+
+
+def extract_topics(text: str) -> list[str]:
+    topics = []
+    for match in _TOPIC.finditer(normalize_text(text)):
+        phrase = match.group(0).rstrip(".-")
+        if " " in phrase or sum(ch.isupper() or ch.isdigit() for ch in phrase) >= 2:
+            topics.append(phrase)
+    return list(dict.fromkeys(topics))
+
+
+def _merge_topics(counts: dict[str, int], topics: list[str]) -> dict[str, int]:
+    merged = dict(counts)
+    for topic in topics:
+        merged[topic] = merged.pop(topic, 0) + 1  # pop để chủ đề nhắc lại được coi là mới nhất
+    if len(merged) > MAX_TOPICS:
+        # Giữ các chủ đề nhắc nhiều nhất; hoà thì ưu tiên chủ đề mới hơn.
+        order = list(merged)
+        keep = sorted(order, key=lambda t: (merged[t], order.index(t)), reverse=True)[:MAX_TOPICS]
+        merged = {t: merged[t] for t in order if t in keep}
+    return merged
+
+
+def _render_summary(facts: dict[str, str], notes: list[str], topics: dict[str, int] | None = None) -> str:
     lines = []
     if facts:
         lines.append("Facts: " + " | ".join(f"{PROFILE_FIELDS.get(k, k)}={v}" for k, v in facts.items()))
+    if topics:
+        lines.append("Topics: " + ", ".join(topics))
     if notes:
         lines.append("Earlier turns:")
         lines.extend(f"- {note}" for note in notes)
     return "\n".join(lines)
 
 
-def _summary_parts(messages: list[dict[str, str]], max_items: int) -> tuple[dict[str, str], list[str]]:
+def _summary_parts(
+    messages: list[dict[str, str]], max_items: int
+) -> tuple[dict[str, str], list[str], dict[str, int]]:
     facts: dict[str, str] = {}
     notes: list[str] = []
+    topics: dict[str, int] = {}
     for message in messages:
         if message.get("role") == "user":
-            facts = merge_facts(facts, extract_profile_updates(message.get("content", "")))
+            content = message.get("content", "")
+            facts = merge_facts(facts, extract_profile_updates(content))
+            topics = _merge_topics(topics, extract_topics(content))
         note = _note_for(message)
         if note:
             notes.append(note)
-    return facts, notes[-max_items:] if max_items > 0 else []
+    return facts, notes[-max_items:] if max_items > 0 else [], topics
 
 
 def summarize_messages(messages: list[dict[str, str]], max_items: int = 6) -> str:
-    """Tóm tắt heuristic: fact ổn định trích từ lời user + câu đầu (cắt ngắn) của tối đa
-    `max_items` message gần nhất trong phần bị nén."""
+    """Tóm tắt heuristic: fact ổn định trích từ lời user + các chủ đề (tên riêng) đã nhắc +
+    câu đầu (cắt ngắn) của tối đa `max_items` message gần nhất trong phần bị nén."""
 
-    facts, notes = _summary_parts(messages, max_items)
-    return _render_summary(facts, notes)
+    facts, notes, topics = _summary_parts(messages, max_items)
+    return _render_summary(facts, notes, topics)
 
 
 @dataclass
@@ -503,6 +616,7 @@ class CompactMemoryManager:
                 "compactions": 0,
                 "summary_facts": {},
                 "summary_notes": [],
+                "summary_topics": {},
             }
         return self.state[thread_id]
 
@@ -518,10 +632,14 @@ class CompactMemoryManager:
         if len(messages) > keep and self.context_tokens(thread_id) > self.threshold_tokens:
             cut = len(messages) - keep
             old, recent = messages[:cut], messages[cut:]
-            facts, notes = _summary_parts(old, self.summary_max_items)
+            facts, notes, _ = _summary_parts(old, self.summary_max_items)
+            topics = [t for m in old if m.get("role") == "user" for t in extract_topics(m.get("content", ""))]
             thread["summary_facts"] = merge_facts(thread["summary_facts"], facts)
+            thread["summary_topics"] = _merge_topics(thread["summary_topics"], topics)
             thread["summary_notes"] = (thread["summary_notes"] + notes)[-self.summary_max_items:]
-            thread["summary"] = _render_summary(thread["summary_facts"], thread["summary_notes"])
+            thread["summary"] = _render_summary(
+                thread["summary_facts"], thread["summary_notes"], thread["summary_topics"]
+            )
             thread["messages"] = recent
             thread["compactions"] += 1
 
@@ -596,6 +714,12 @@ def compose_offline_response(message: str, facts: dict[str, str], updates: dict[
             return "\n".join(f"- {part}" for part in parts)
         return "; ".join(parts) + "."
     if updates:
-        noted = "; ".join(f"{PROFILE_FIELDS.get(k, k)}: {v}" for k, v in updates.items())
-        return f"Đã ghi nhận: {noted}."
+        noted = []
+        for key, value in updates.items():
+            if key.endswith(REMOVE_SUFFIX):
+                label = PROFILE_FIELDS.get(key[: -len(REMOVE_SUFFIX)], key)
+                noted.append(f"bỏ khỏi {label}: {value}")
+            else:
+                noted.append(f"{PROFILE_FIELDS.get(key, key)}: {value}")
+        return f"Đã ghi nhận: {'; '.join(noted)}."
     return "Đã ghi nhận."
