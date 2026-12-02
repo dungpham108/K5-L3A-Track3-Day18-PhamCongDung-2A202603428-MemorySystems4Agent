@@ -1,0 +1,47 @@
+## Long-context stress benchmark
+Dataset: lab/raw-data/advanced_long_context.json | conversations=1 | turns=16 | recall questions=3 | compact threshold=600 tokens, keep=4 messages
+Live model: gemini / gemini-3.5-flash-lite
+
+| Agent              |   Agent tokens only |   Prompt tokens processed |   Cross-session recall |   Response quality |   Memory growth (bytes) |   Compactions |
+|--------------------|---------------------|---------------------------|------------------------|--------------------|-------------------------|---------------|
+| Baseline (offline) |                2742 |                     22756 |                      0 |               1    |                       0 |             0 |
+| Advanced (offline) |                2761 |                      9322 |                      1 |               5    |                     365 |            12 |
+| Baseline (live)    |                4861 |                     37781 |                      0 |               1.33 |                       0 |             0 |
+| Advanced (live)    |                4677 |                     14040 |                      1 |               5    |                     365 |            28 |
+
+Live API usage (token do provider báo về):
+| Agent           |   API calls |   Provider input tokens |   Provider output tokens |   Total latency (s) |   Avg latency (s) |   Retries |
+|-----------------|-------------|-------------------------|--------------------------|---------------------|-------------------|-----------|
+| Baseline (live) |          19 |                   41514 |                     2862 |               155.2 |              8.17 |         0 |
+| Advanced (live) |          19 |                   15985 |                     2570 |                53.7 |              2.83 |         0 |
+
+Recall details:
+[Baseline (offline)]
+  stress-01 | recall=0.0 quality=1.00 | Q: Sang thread mới rồi, nhắc lại giúp mình tên, nghề nghiệp hiện tại, nơi ở hiện tại và style trả lời mình thích.
+      A: Tên: chưa có thông tin; Nghề nghiệp hiện tại: chưa có thông tin; Nơi ở hiện tại: chưa có thông tin; Style trả lời mong muốn: chưa có thông tin.
+  stress-01 | recall=0.0 quality=1.00 | Q: Nếu ai đó nhắc Huế, Hà Nội hay product manager, đâu mới là nghề nghiệp và nơi ở hiện tại của mình?
+      A: Nghề nghiệp hiện tại: chưa có thông tin; Nơi ở hiện tại: chưa có thông tin.
+  stress-01 | recall=0.0 quality=1.00 | Q: Nhắc lại giúp mình tên và style trả lời mình thích trong stress test này.
+      A: Tên: chưa có thông tin; Style trả lời mong muốn: chưa có thông tin.
+[Advanced (offline)]
+  stress-01 | recall=1.0 quality=5.00 | Q: Sang thread mới rồi, nhắc lại giúp mình tên, nghề nghiệp hiện tại, nơi ở hiện tại và style trả lời mình thích.
+      A: - Tên: DũngCT Stress / - Nghề nghiệp hiện tại: MLOps engineer / - Nơi ở hiện tại: Đà Nẵng / - Style trả lời mong muốn: 3 bullet; ngắn gọn; nhấn trade-off; có ví dụ thực chiến; có cấu trúc
+  stress-01 | recall=1.0 quality=5.00 | Q: Nếu ai đó nhắc Huế, Hà Nội hay product manager, đâu mới là nghề nghiệp và nơi ở hiện tại của mình?
+      A: - Nghề nghiệp hiện tại: MLOps engineer / - Nơi ở hiện tại: Đà Nẵng
+  stress-01 | recall=1.0 quality=5.00 | Q: Nhắc lại giúp mình tên và style trả lời mình thích trong stress test này.
+      A: - Tên: DũngCT Stress / - Style trả lời mong muốn: 3 bullet; ngắn gọn; nhấn trade-off; có ví dụ thực chiến; có cấu trúc
+[Baseline (live)]
+  stress-01 | recall=0.0 quality=1.00 | Q: Sang thread mới rồi, nhắc lại giúp mình tên, nghề nghiệp hiện tại, nơi ở hiện tại và style trả lời mình thích.
+      A: Dựa trên ngữ cảnh được cung cấp (hiện tại chưa có thông tin nào về bạn trong đoạn chat này), tôi chưa biết tên, nghề nghiệp, nơi ở và style trả lời của bạn. Bạn vui lòng cung cấp lại nhé!
+  stress-01 | recall=0.0 quality=2.00 | Q: Nếu ai đó nhắc Huế, Hà Nội hay product manager, đâu mới là nghề nghiệp và nơi ở hiện tại của mình?
+      A: Dựa trên ngữ cảnh bạn cung cấp, không có thông tin nào nói về nghề nghiệp hay nơi ở hiện tại của bạn.
+  stress-01 | recall=0.0 quality=1.00 | Q: Nhắc lại giúp mình tên và style trả lời mình thích trong stress test này.
+      A: Ngữ cảnh bạn cung cấp chưa có thông tin về tên và style trả lời bạn thích. Vui lòng cho tôi biết để tôi ghi nhớ!
+[Advanced (live)]
+  stress-01 | recall=1.0 quality=5.00 | Q: Sang thread mới rồi, nhắc lại giúp mình tên, nghề nghiệp hiện tại, nơi ở hiện tại và style trả lời mình thích.
+      A: - Tên: DũngCT Stress / - Nghề nghiệp: MLOps engineer / - Nơi ở: Đà Nẵng / - Style trả lời: 3 bullet; ngắn gọn; nhấn trade-off; có ví dụ thực chiến; có cấu trúc
+  stress-01 | recall=1.0 quality=5.00 | Q: Nếu ai đó nhắc Huế, Hà Nội hay product manager, đâu mới là nghề nghiệp và nơi ở hiện tại của mình?
+      A: - Đà Nẵng: Nơi ở hiện tại. / - MLOps engineer: Nghề nghiệp hiện tại. / - Huế, Hà Nội, Product manager: Chưa biết (không có trong hồ sơ).
+  stress-01 | recall=1.0 quality=5.00 | Q: Nhắc lại giúp mình tên và style trả lời mình thích trong stress test này.
+      A: - Tên bạn: DũngCT Stress / - Style trả lời: 3 bullet; ngắn gọn; nhấn trade-off; có ví dụ thực chiến; có cấu trúc
+

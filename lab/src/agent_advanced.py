@@ -5,7 +5,7 @@ import time
 from dataclasses import dataclass
 from typing import Any, Callable
 
-from agent_baseline import SYSTEM_PROMPT
+from agent_baseline import SYSTEM_PROMPT, invoke_live
 from config import LabConfig, load_config
 from memory_store import (
     REMOVE_SUFFIX,
@@ -59,12 +59,17 @@ class AdvancedAgent:
         self.decay_fields: tuple[str, ...] = DECAY_FIELDS
         self.clock: Callable[[], float] = time.time
 
-        # Live mode (bonus) không được triển khai trong bài này; core luôn offline.
+        # Token do provider báo về (chỉ live), để so với ước lượng.
+        self.live_usage = {"calls": 0, "input_tokens": 0, "output_tokens": 0, "latency_s": 0.0, "retries": 0}
+
+        # Bonus B3 — live mode khi config cho phép (có provider + key, không ép offline).
         self.langchain_agent = None
+        if not force_offline and self.config.live_mode:
+            self.langchain_agent = self._maybe_build_langchain_agent()
 
     def reply(self, user_id: str, thread_id: str, message: str) -> dict[str, Any]:
         if self.langchain_agent is not None and not self.force_offline:
-            raise NotImplementedError("Live mode is not implemented in this submission.")
+            return self._reply(user_id, thread_id, message, live=True)
         return self._reply_offline(user_id, thread_id, message)
 
     def token_usage(self, thread_id: str) -> int:
@@ -129,6 +134,15 @@ class AdvancedAgent:
         return f"{user_id}\x1f{thread_id}"
 
     def _reply_offline(self, user_id: str, thread_id: str, message: str) -> dict[str, Any]:
+        return self._reply(user_id, thread_id, message, live=False)
+
+    def _reply(self, user_id: str, thread_id: str, message: str, live: bool) -> dict[str, Any]:
+        """Cùng một pipeline memory cho offline và live; chỉ bước 5 (sinh response) khác nhau.
+
+        Việc ghi `User.md` luôn dùng extractor luật xác định, kể cả ở live mode, để LLM không
+        tự ý ghi fact sai vào memory bền vững.
+        """
+
         key = self._memory_key(user_id, thread_id)
         self._thread_keys.setdefault(thread_id, set()).add(key)
 
@@ -142,10 +156,17 @@ class AdvancedAgent:
         self.compact_memory.append(key, "user", message)
 
         # 4. Đo prompt: system + User.md + summary + recent (đã gồm message hiện tại).
-        prompt_tokens = self._estimate_prompt_context_tokens(user_id, thread_id)
-
-        # 5. Sinh response từ hồ sơ bền vững.
-        response = self._offline_response(user_id, thread_id, message, updates=updates)
+        # 5. Sinh response từ hồ sơ bền vững (luật offline, hoặc LLM thật ở live mode).
+        live_result: dict[str, Any] | None = None
+        if live:
+            system_text, recent = self._live_prompt(user_id, thread_id)
+            prompt_tokens = estimate_tokens(system_text) + sum(estimate_tokens(m["content"]) for m in recent)
+            live_result = invoke_live(self.langchain_agent, system_text, recent, self.config.model.api_key)
+            response = live_result["text"]
+            self._record_usage(live_result)
+        else:
+            prompt_tokens = self._estimate_prompt_context_tokens(user_id, thread_id)
+            response = self._offline_response(user_id, thread_id, message, updates=updates)
 
         # 6. Append assistant và cộng counter.
         self.compact_memory.append(key, "assistant", response)
@@ -158,8 +179,38 @@ class AdvancedAgent:
             "prompt_tokens": prompt_tokens,
             "profile_updates": changed,
             "expired_facts": expired,
-            "mode": "offline",
+            "mode": "live" if live else "offline",
+            **(
+                {
+                    "provider_input_tokens": live_result["input_tokens"],
+                    "provider_output_tokens": live_result["output_tokens"],
+                }
+                if live_result
+                else {}
+            ),
         }
+
+    def _live_prompt(self, user_id: str, thread_id: str) -> tuple[str, list[dict[str, str]]]:
+        """System prompt live = system chung + User.md + summary; kèm recent messages."""
+
+        ctx = self.compact_memory.context(self._memory_key(user_id, thread_id))
+        parts = [
+            SYSTEM_PROMPT,
+            "Hồ sơ bền vững của người dùng (User.md, luôn là giá trị HIỆN HÀNH, đã áp dụng đính chính; "
+            "không nhắc lại giá trị cũ đã bị thay):",
+            self.profile_store.read_text(user_id).strip() or "(trống)",
+        ]
+        if ctx["summary"]:
+            parts += ["Tóm tắt phần hội thoại cũ của thread này:", ctx["summary"]]
+        parts.append("Trả lời theo style trong hồ sơ nếu có. Nếu hồ sơ không có thông tin được hỏi, nói là chưa biết.")
+        return "\n\n".join(parts), ctx["messages"]
+
+    def _record_usage(self, result: dict[str, Any]) -> None:
+        self.live_usage["calls"] += 1
+        self.live_usage["input_tokens"] += result["input_tokens"]
+        self.live_usage["output_tokens"] += result["output_tokens"]
+        self.live_usage["latency_s"] += result["latency_s"]
+        self.live_usage["retries"] += result["attempts"] - 1
 
     def _estimate_prompt_context_tokens(self, user_id: str, thread_id: str) -> int:
         ctx = self.compact_memory.context(self._memory_key(user_id, thread_id))
@@ -179,6 +230,10 @@ class AdvancedAgent:
         return compose_offline_response(message, facts, updates)
 
     def _maybe_build_langchain_agent(self):
-        """Bonus live mode — không thực hiện trong bài nộp này."""
+        """Bonus live mode: chat model của provider trong config.
 
-        raise NotImplementedError
+        Ba lớp memory (recent, User.md, summary) vẫn do agent tự quản lý và được tiêm vào
+        prompt mỗi lượt, nên live và offline dùng chung đúng một pipeline memory.
+        """
+
+        return build_chat_model(self.config.model)

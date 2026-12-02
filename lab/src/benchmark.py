@@ -166,39 +166,97 @@ def _format_details(rows: list[BenchmarkRow]) -> str:
     return "\n".join(lines)
 
 
-def run_suite(title: str, path: Path, base_config) -> list[BenchmarkRow]:
+def _live_usage_table(agents: list[tuple[str, Any]]) -> str:
+    table = []
+    for name, agent in agents:
+        usage = getattr(agent, "live_usage", None)
+        if not usage or not usage["calls"]:
+            continue
+        table.append(
+            [
+                name,
+                usage["calls"],
+                usage["input_tokens"],
+                usage["output_tokens"],
+                f"{usage['latency_s']:.1f}",
+                f"{usage['latency_s'] / usage['calls']:.2f}",
+                usage["retries"],
+            ]
+        )
+    headers = ["Agent", "API calls", "Provider input tokens", "Provider output tokens", "Total latency (s)", "Avg latency (s)", "Retries"]
+    return tabulate(table, headers=headers, tablefmt="github")
+
+
+def run_suite(title: str, path: Path, base_config, live: bool = False) -> list[BenchmarkRow]:
+    """Chạy một suite. Mặc định chỉ offline (bảng nộp bài).
+
+    `live=True` (bonus B3) chạy thêm hai agent ở live mode trên cùng conversations, cùng
+    giao thức và cùng estimator, để so offline/live; in thêm token provider báo về.
+    """
+
     conversations = load_conversations(path)
     turns = sum(len(c["turns"]) for c in conversations)
     questions = sum(len(c.get("recall_questions", [])) for c in conversations)
     rows = []
-    # State tạm mới cho mỗi suite (và tách thư mục cho từng agent); tự dọn khi xong.
+    live_agents: list[tuple[str, Any]] = []
+    modes = [("offline", True)] + ([("live", False)] if live else [])
+    # State tạm mới cho mỗi suite (và tách thư mục cho từng agent/mode); tự dọn khi xong.
     with tempfile.TemporaryDirectory(prefix="day18-bench-") as tmp:
-        for name, cls in (("Baseline", BaselineAgent), ("Advanced", AdvancedAgent)):
-            suite_config = replace(base_config, state_dir=Path(tmp) / name.lower(), live_mode=False)
-            suite_config.state_dir.mkdir(parents=True, exist_ok=True)
-            agent = cls(suite_config, force_offline=True)
-            rows.append(run_agent_benchmark(name, agent, conversations, suite_config))
+        for mode, force_offline in modes:
+            for name, cls in (("Baseline", BaselineAgent), ("Advanced", AdvancedAgent)):
+                label = name if not live else f"{name} ({mode})"
+                suite_config = replace(
+                    base_config,
+                    state_dir=Path(tmp) / f"{name.lower()}-{mode}",
+                    live_mode=not force_offline,
+                )
+                suite_config.state_dir.mkdir(parents=True, exist_ok=True)
+                agent = cls(suite_config, force_offline=force_offline)
+                rows.append(run_agent_benchmark(label, agent, conversations, suite_config))
+                if not force_offline:
+                    live_agents.append((label, agent))
     print(f"## {title}")
     print(
         f"Dataset: {path.relative_to(base_config.base_dir).as_posix()} | conversations={len(conversations)} "
         f"| turns={turns} | recall questions={questions} | compact threshold={base_config.compact_threshold_tokens} "
         f"tokens, keep={base_config.compact_keep_messages} messages"
     )
+    if live:
+        print(f"Live model: {base_config.model.provider} / {base_config.model.model_name}")
     print()
     print(format_rows(rows))
     print()
+    if live_agents:
+        print("Live API usage (token do provider báo về):")
+        print(_live_usage_table(live_agents))
+        print()
     print("Recall details:")
     print(_format_details(rows))
     print()
     return rows
 
 
-def main() -> None:
-    """Chạy hai suite Standard và Long-Context Stress, in hai bảng 6 chỉ số."""
+def main(argv: list[str] | None = None) -> None:
+    """Chạy hai suite Standard và Long-Context Stress, in hai bảng 6 chỉ số.
+
+    Tuỳ chọn (bonus B3): `--live` chạy thêm agent live để so offline/live;
+    `--suite standard|stress|all` chọn suite (mặc định all).
+    """
+
+    import argparse
+
+    parser = argparse.ArgumentParser(description=main.__doc__)
+    parser.add_argument("--live", action="store_true", help="so sánh thêm với LLM thật (cần .env)")
+    parser.add_argument("--suite", choices=("standard", "stress", "all"), default="all")
+    args = parser.parse_args(argv)
 
     config = load_config(Path(__file__).resolve().parents[2])
-    run_suite("Standard benchmark", config.data_dir / "conversations.json", config)
-    run_suite("Long-context stress benchmark", config.data_dir / "advanced_long_context.json", config)
+    if args.live and not config.live_mode:
+        raise SystemExit("Live mode chưa bật: cần LLM_PROVIDER, key của provider và LAB_FORCE_OFFLINE khác 1 trong .env.")
+    if args.suite in ("standard", "all"):
+        run_suite("Standard benchmark", config.data_dir / "conversations.json", config, live=args.live)
+    if args.suite in ("stress", "all"):
+        run_suite("Long-context stress benchmark", config.data_dir / "advanced_long_context.json", config, live=args.live)
 
 
 if __name__ == "__main__":
