@@ -4,7 +4,7 @@
 
 - Họ và tên: Phạm Công Dũng
 - MSSV: 2A202603428
-- Link repo và commit code đã chạy: https://github.com/dungpham108/K5-L3A-Track3-Day18-PhamCongDung-2A202603428-MemorySystems4Agent — commit `90996021d1924c8d441cec8cecaaa766c4a514af` (code, test và ba file log trong `lab/results/` cùng nằm ở commit này; báo cáo được thêm ở commit sau, không sửa code).
+- Link repo và commit code đã chạy: https://github.com/dungpham108/K5-L3A-Track3-Day18-PhamCongDung-2A202603428-MemorySystems4Agent — commit `4329a564c785a46d4b5ed1cf8c393f7d12288fe0` (code, test và ba file log trong `lab/results/` cùng nằm ở commit này; báo cáo được cập nhật ở commit sau, không sửa code). Bản nộp đầu là commit `9099602`; commit `4329a56` sửa các lỗi tìm thấy khi rà soát lại và thêm bonus B2 (xem mục "Lỗi đã tìm và sửa").
 - Môi trường: Windows 11 Home (10.0.26200), Python 3.13.3, venv mới chỉ cài `lab/config/requirements.txt` (pytest 8.4.2, python-dotenv 1.0.1, tabulate 0.9.0). Không dùng API key, không bật live mode.
 - Lệnh đã chạy từ root (Git Bash, có `set -o pipefail`, mã thoát đều bằng 0):
 
@@ -13,9 +13,9 @@ python -m venv .venv && source .venv/Scripts/activate
 python -m pip install -r lab/config/requirements.txt
 python lab/tools/check_frozen.py                      # FROZEN OK: 39/39
 python lab/tools/test_lab.py lab/tests/autograder -q  # 27 passed  → lab/results/pytest-core.txt
-python lab/tools/test_lab.py lab/tests/student -q     # 8 passed   → lab/results/pytest-student.txt
+python lab/tools/test_lab.py lab/tests/student -q     # 12 passed  → lab/results/pytest-student.txt
 python lab/src/benchmark.py                           # → lab/results/benchmark.txt
-python lab/tools/test_lab.py -q                       # 55 passed (27 autograder + 8 cá nhân + 20 hạ tầng)
+python lab/tools/test_lab.py -q                       # 59 passed (27 autograder + 12 cá nhân + 20 hạ tầng)
 ```
 
 ## Thiết kế CP1–CP3
@@ -35,7 +35,7 @@ python lab/tools/test_lab.py -q                       # 55 passed (27 autograder
    ```
 
    `upsert_facts()` đọc các dòng fact, gộp bằng `merge_facts()` rồi ghi field đã tồn tại bằng `edit_text()`, tức thay đúng dòng cũ một lần. Field mới được thêm cuối file. Dòng không theo định dạng fact, như ghi chú tay, được giữ nguyên. Hồ sơ chỉ được ghi khi giá trị thực sự đổi, nên memory không phình khi user nhắc lại fact cũ.
-3. *Compact memory*: `CompactMemoryManager.append()` thêm message, rồi đo `estimate(summary) + Σ estimate(message)`. Nếu tổng vượt `threshold_tokens` và số message lớn hơn `keep_messages`, phần cũ được nén vào summary, giữ nguyên `keep_messages` message cuối đúng nội dung và thứ tự, và `compactions` tăng 1. Summary gồm hai phần, đều kế thừa từ lần nén trước: `Facts:` là fact trích từ lời user (gộp bằng `merge_facts`, nên fact từ lần nén đầu không mất) và `Earlier turns:` là câu đầu, cắt còn 80 ký tự, của tối đa 6 message cũ gần nhất. `threshold_tokens` chỉ là điều kiện kích hoạt; nếu một message đơn lẻ dài hơn ngưỡng thì vẫn được giữ trong phần recent.
+3. *Compact memory*: `CompactMemoryManager.append()` thêm message, rồi đo `estimate(summary) + Σ estimate(message)`. Nếu tổng vượt `threshold_tokens` và số message lớn hơn `keep_messages`, phần cũ được nén vào summary, giữ nguyên `keep_messages` message cuối đúng nội dung và thứ tự, và `compactions` tăng 1. Summary gồm ba phần, đều kế thừa từ lần nén trước: `Facts:` là fact trích từ lời user (gộp bằng `merge_facts`, nên fact từ lần nén đầu không mất); `Topics:` là tối đa 12 cụm tên riêng Latin đã nhắc (ví dụ "Artemis III", "X-59", "WMO", "British Columbia"), ưu tiên cụm nhắc nhiều và mới; `Earlier turns:` là câu đầu, cắt còn 80 ký tự, của tối đa 6 message cũ gần nhất. `threshold_tokens` chỉ là điều kiện kích hoạt; nếu một message đơn lẻ dài hơn ngưỡng thì vẫn được giữ trong phần recent.
 
 **Estimator** (`estimate_tokens`): `ceil(len(normalize_text(text)) / 4)`. Chuỗi rỗng hoặc chỉ có khoảng trắng trả 0; chuỗi có nội dung trả số nguyên ≥ 1. Cả hai agent và benchmark dùng chung hàm này.
 
@@ -48,8 +48,8 @@ Mỗi câu lại được tách mệnh đề tại `, ; :`, "chứ", "nhưng", "
 
 - **location**: chỉ nhận địa danh trong `find_known_locations` khi đứng *ngay sau* một từ gợi ý nơi ở ("ở", "sống tại", "tại", "sang", "đến", "về", "vào", "nơi ở hiện tại là"). Địa danh bị loại nếu phần trước nó trong mệnh đề có phủ định hoặc mốc quá khứ ("không còn", "chưa", "đừng", "lúc đầu", "trước đó", "cũ"…). Nó cũng bị loại nếu mệnh đề có tín hiệu nhiễu: "chỉ là", "đi họp", "bay ra", "công tác", "du lịch", "thăm", "đùa", "ví dụ"…
 - **profession**: nhận chức danh tiếng Anh (`… engineer/developer/manager/scientist…`) hoặc tiếng Việt ("kỹ sư", "giáo viên"…) khi đứng ngay sau "làm/là/nghề/sang/thành". Chức danh bị loại nếu mệnh đề có phủ định hoặc nhiễu. Nếu cả câu có "đùa", chỉ nhận chức danh đi sau cụm khẳng định mạnh như "vẫn là" hoặc "nghề của mình vẫn là". Nhờ vậy "chuyển sang product manager… chỉ là câu đùa" không ghi đè nghề thật.
-- **name** dùng "tên là / tên mình là / gọi mình là" cộng chuỗi từ viết hoa. **favorite_drink/food** dùng "đồ uống / món ăn yêu thích … là X". **pet** dùng "mình nuôi …".
-- **response_style** và **interests** là field danh sách, được hợp (union) thay vì ghi đè. Style là các thuộc tính chuẩn hóa ("ngắn gọn", "3 bullet", "có ví dụ thực chiến", "nhấn trade-off"…) lấy từ câu có "trả lời / giải thích / style / trình bày". Interests chỉ giữ mục có từ Latin viết hoa, như Python, AI ứng dụng, RAG hay MLOps, để "cà phê sữa đá" không lọt vào mối quan tâm kỹ thuật.
+- **name** dùng "tên là / tên mình là / gọi mình là / đổi tên thành / tên mới là" cộng chuỗi từ viết hoa. **favorite_drink/food** dùng "đồ uống / món ăn yêu thích … là X". **pet** dùng "mình nuôi …".
+- **response_style** và **interests** là field danh sách, được hợp (union) thay vì ghi đè. Style là các thuộc tính chuẩn hóa ("ngắn gọn", "3 bullet", "có ví dụ thực chiến", "nhấn trade-off"…) lấy từ câu có "trả lời / giải thích / style / trình bày / bullet". Interests chỉ giữ mục có từ Latin viết hoa, như Python, AI ứng dụng, RAG hay MLOps, để "cà phê sữa đá" không lọt vào mối quan tâm kỹ thuật. Mệnh đề phủ định ("đừng dùng bullet nữa", "không còn thích Rust") sinh key `response_style_remove` / `interests_remove`; `merge_facts` xoá các mục đó, và `upsert_facts` xoá hẳn dòng nếu danh sách rỗng.
 - Với field đơn, fact sau ghi đè fact trước. Đó là cơ chế correction.
 
 **Advanced** (`agent_advanced.py::_reply_offline`) chạy theo đúng thứ tự: trích fact (lọc theo `config.confidence_threshold`) → `upsert_facts` vào `User.md` → append user vào compact memory → đo prompt → sinh response → append assistant → cộng counter. Prompt được đo bằng `estimate(SYSTEM_PROMPT) + estimate(User.md) + estimate(summary) + Σ estimate(recent)`; message hiện tại đã nằm trong recent nên chỉ được tính một lần. Response offline (`compose_offline_response`) xác định các field được hỏi bằng từ khóa trong câu hỏi, rồi chỉ in *giá trị hiện hành* đọc từ `User.md`, không in giá trị cũ. Nếu style đã lưu có "bullet", câu trả lời trình bày dạng bullet. Agent không đọc `expected_contains`.
@@ -67,14 +67,14 @@ Số liệu dưới đây được chép nguyên từ [`lab/results/benchmark.tx
 | Agent    |   Agent tokens only |   Prompt tokens processed |   Cross-session recall |   Response quality |   Memory growth (bytes) |   Compactions |
 |----------|---------------------|---------------------------|------------------------|--------------------|-------------------------|---------------|
 | Baseline |                2677 |                     14002 |                      0 |                  1 |                       0 |             0 |
-| Advanced |                2719 |                     25811 |                      1 |                  5 |                     541 |             0 |
+| Advanced |                2666 |                     25606 |                      1 |                  5 |                     541 |             0 |
 
 **Long-Context Stress**: `lab/raw-data/advanced_long_context.json`, 1 conversation, 16 lượt, 3 câu recall.
 
 | Agent    |   Agent tokens only |   Prompt tokens processed |   Cross-session recall |   Response quality |   Memory growth (bytes) |   Compactions |
 |----------|---------------------|---------------------------|------------------------|--------------------|-------------------------|---------------|
 | Baseline |                2742 |                     22756 |                      0 |                  1 |                       0 |             0 |
-| Advanced |                2769 |                      9135 |                      1 |                  5 |                     365 |            12 |
+| Advanced |                2761 |                      9322 |                      1 |                  5 |                     365 |            12 |
 
 (Tabulate in recall `1.000` thành `1`, quality `5.00` thành `5`.)
 
@@ -90,7 +90,7 @@ Số liệu dưới đây được chép nguyên từ [`lab/results/benchmark.tx
   Đây là heuristic chuỗi, **không** phải đánh giá ngữ nghĩa của một model thật. Baseline được 1 điểm là nhờ trả lời ngắn, dù có nói "chưa có thông tin".
 - **Agent tokens only**: Σ `estimate(user) + estimate(response)` của mọi lượt, gồm cả lượt recall; không cộng lịch sử lặp lại.
 - **Prompt tokens processed**: Σ ngữ cảnh thực sự dùng ở từng lượt (system + profile + summary + recent/lịch sử, message hiện tại tính đúng một lần) trên toàn bộ training thread và recall thread.
-- **Memory growth**: Σ (kích thước `User.md` sau − trước) của mọi user trong suite. Baseline luôn bằng 0.
+- **Memory growth**: Σ (kích thước file memory của user sau − trước) của mọi user trong suite: `User.md`, cộng `memory_meta.json` khi bật decay (benchmark không bật). Baseline luôn bằng 0.
 - **Compactions**: Σ số lần compact trên mọi training thread và recall thread.
 
 **Giao thức.** Mỗi conversation được nạp vào thread `user::id::train`. Ngay sau conversation đó, mỗi câu recall được hỏi trong một thread mới `user::id::recall-k`. Agent chỉ nhận `question`. Hồ sơ được giữ qua các conversation trong cùng suite. Mỗi suite tạo một `tempfile.TemporaryDirectory` mới, với thư mục con riêng cho từng agent, và `dataclasses.replace(config, state_dir=…)`. Cả hai agent đều được tạo với `force_offline=True` và nhận cùng conversation theo cùng thứ tự. Thư mục tạm tự dọn khi chạy xong.
@@ -103,17 +103,17 @@ Số liệu dưới đây được chép nguyên từ [`lab/results/benchmark.tx
 
 **Correction.** Trong log Standard, `conv-05` (trước correction) trả lời "Nghề nghiệp hiện tại: backend engineer". Sau `conv-06`, các câu ở `conv-06`, `conv-09` và `conv-10` trả lời "MLOps engineer" và **không** nhắc "backend engineer". Ở Stress, nơi ở chuyển từ Huế sang Đà Nẵng. Câu "Nếu ai đó nhắc Huế, Hà Nội hay product manager…" được trả lời "MLOps engineer / Đà Nẵng", không lặp lại Huế, Hà Nội hay product manager. Lý do là `User.md` chỉ giữ một giá trị cho mỗi field đơn, và câu trả lời chỉ in giá trị hiện hành.
 
-**Vì sao Advanced tốn prompt hơn ở hội thoại ngắn.** Ở Standard, Advanced xử lý 25811 token prompt, còn Baseline xử lý 14002 (+84%). Mỗi conversation chỉ khoảng 10 lượt ngắn, nên lịch sử chưa bao giờ vượt ngưỡng 600 token: Compactions = 0, và compact không tiết kiệm được gì. Ngược lại, Advanced phải mang `User.md` vào *mọi* lượt, kể cả 14 lượt recall. Hồ sơ lại lớn dần qua 10 conversation trong suite. Ví dụ, ở conversation đầu (đo riêng thread training), Advanced tốn 1940 token prompt, Baseline tốn 1345. Đây là chi phí cố định của persistent memory, và chi phí đó đổi lấy recall 1.0.
+**Vì sao Advanced tốn prompt hơn ở hội thoại ngắn.** Ở Standard, Advanced xử lý 25606 token prompt, còn Baseline xử lý 14002 (+83%). Mỗi conversation chỉ khoảng 10 lượt ngắn, nên lịch sử chưa bao giờ vượt ngưỡng 600 token: Compactions = 0, và compact không tiết kiệm được gì. Ngược lại, Advanced phải mang `User.md` vào *mọi* lượt, kể cả 14 lượt recall. Hồ sơ lại lớn dần qua 10 conversation trong suite. Ví dụ, ở conversation đầu (đo riêng thread training), Advanced tốn 1940 token prompt, Baseline tốn 1345. Đây là chi phí cố định của persistent memory, và chi phí đó đổi lấy recall 1.0.
 
-**Compact ở thread dài.** Ở Stress, mỗi lượt user dài khoảng 150–200 token. Prompt của Baseline tăng gần như bậc hai theo số lượt, đạt 22756 token. Advanced compact 12 lần, prompt mỗi lượt bị chặn bởi summary, 4 message recent và profile, nên tổng chỉ là 9135 token (−60%). Test `test_compact_reduces_prompt_load_on_long_thread` (cá nhân) kiểm tra thêm hai điều: prompt mỗi lượt của Advanced không tăng tuyến tính, và sau nhiều lần compact agent vẫn trả lời đúng tên và nơi ở nói ở lượt đầu. Agent tokens only gần như bằng nhau ở cả hai suite (2719 so với 2677; 2769 so với 2742) vì input giống hệt. Phần chênh nhỏ đến từ câu xác nhận "Đã ghi nhận: …" và câu trả lời dạng bullet của Advanced dài hơn một chút.
+**Compact ở thread dài.** Ở Stress, mỗi lượt user dài khoảng 150–200 token. Prompt của Baseline tăng gần như bậc hai theo số lượt, đạt 22756 token. Advanced compact 12 lần, prompt mỗi lượt bị chặn bởi summary, 4 message recent và profile, nên tổng chỉ là 9322 token (−59%). Test `test_compact_reduces_prompt_load_on_long_thread` (cá nhân) kiểm tra thêm hai điều: prompt mỗi lượt của Advanced không tăng tuyến tính, và sau nhiều lần compact agent vẫn trả lời đúng tên và nơi ở nói ở lượt đầu. Agent tokens only gần như bằng nhau ở cả hai suite (2666 so với 2677; 2761 so với 2742) vì input giống hệt. Phần chênh nhỏ chỉ đến từ độ dài khác nhau của câu xác nhận "Đã ghi nhận: …" và câu trả lời dạng bullet.
 
-**Memory growth.** `User.md` tăng 541 byte qua 10 conversation Standard và 365 byte ở Stress. Mức tăng có giới hạn nhờ ba điều: (1) chỉ ghi khi giá trị đổi, (2) field đơn được thay tại chỗ bằng `edit_text`, (3) field danh sách giới hạn 8 mục. Rủi ro còn lại là style và interests chỉ được hợp mà không bị xóa. Ví dụ style ở Standard cuối cùng có 7 thuộc tính. Nếu user muốn bỏ một preference, ví dụ "đừng dùng bullet nữa", phiên bản hiện tại chưa xóa được. Đây là giới hạn tôi tự nhận.
+**Memory growth.** `User.md` tăng 541 byte qua 10 conversation Standard và 365 byte ở Stress. Mức tăng có giới hạn nhờ ba điều: (1) chỉ ghi khi giá trị đổi, (2) field đơn được thay tại chỗ bằng `edit_text`, (3) field danh sách giới hạn 8 mục. Style và interests được hợp qua nhiều phiên (style ở Standard cuối cùng có 7 thuộc tính); user có thể bỏ một mục bằng câu phủ định ("đừng dùng bullet nữa"), và bonus B2 cho phép preference mềm tự hết hạn nếu lâu không được nhắc lại.
 
 **Rủi ro fact sai và summary mất thông tin.**
 
 - Extraction dựa trên quy tắc và danh sách địa danh `KNOWN_LOCATIONS`. Địa danh ngoài danh sách sẽ không được ghi. Cách nói chưa gặp, ví dụ "dọn nhà ra Hà Nội", có thể bị bỏ sót.
 - Nếu một câu khẳng định sai được ghi, nó tồn tại qua mọi phiên cho tới khi có correction.
-- Summary chỉ giữ fact có cấu trúc và câu đầu của 6 message cũ gần nhất. Ở Stress, các "pattern" mà user muốn giữ (readiness, externality, uncertainty, efficiency từ bốn tin Artemis III, X-59, WMO, BC) **không** còn trong summary sau khi compact. Test prompt-load chứng minh compact giảm ngữ cảnh, nhưng không chứng minh summary giữ đủ ý. Dataset không có câu recall về các tin này nên benchmark không phát hiện lỗi đó.
+- Summary giữ fact có cấu trúc, danh sách chủ đề (tên riêng) và câu đầu của 6 message cũ gần nhất. Ở Stress, sau khi sửa, summary còn `Topics: … NASA, Mach 1.1, El Nino, British Columbia, Power Smart 2.0, …, Artemis III, X-59, WMO, BC`. Tuy vậy các *diễn giải* user muốn giữ (readiness, externality, uncertainty, efficiency) là từ thường nên vẫn **không** còn sau compact. Chỉ giữ được *tên* chủ đề, chưa giữ được ý. Dataset không có câu recall về các tin này nên benchmark không đo được phần này.
 - Recall chỉ so khớp chuỗi. Một câu trả lời liệt kê cả giá trị cũ lẫn mới vẫn được 1 điểm. Test `test_benchmark_recall_rejects_answer_listing_old_and_new_value` ghi lại giới hạn này. Vì vậy test correction phải kiểm tra thêm rằng giá trị cũ *không* xuất hiện.
 - Kết quả 1.0 trên hai dataset không có nghĩa là quy tắc tổng quát hóa hoàn hảo. Quy tắc được viết theo các mẫu câu tiếng Việt phổ biến, và tôi đã thử thêm các cách nói ngoài dataset (dưới đây), nhưng người chấm hoàn toàn có thể tìm ra cách diễn đạt khiến nó sai.
 
@@ -146,7 +146,9 @@ File bổ sung `lab/tests/student/test_extra_cases.py` chứa:
 - các cách nói ngoài dataset: "chuyển về Cần Thơ", "không ở Huế nữa mà đã chuyển vào Sài Gòn", "đi công tác ở Tokyo";
 - Baseline không dùng chung thread giữa hai user;
 - giới hạn của recall chuỗi;
-- test bonus B1.
+- bỏ preference và đổi tên: "đừng dùng bullet nữa", "không còn thích Rust", "đổi tên thành Hoàng Nam", kiểm tra cả `User.md` lẫn câu trả lời sau restart;
+- summary giữ chủ đề ("Kubernetes 1.31", "PostgreSQL") sau khi ghi chú nguyên văn đã trôi đi;
+- test bonus B1 và B2 (decay bật/tắt).
 
 **Kiểm tra test có bắt lỗi** (mutation test thủ công). Tôi cố ý sửa code thành phiên bản sai, chạy nhóm test cá nhân, rồi khôi phục bản gốc. Cả 5 biến thể đều bị bắt:
 
@@ -158,18 +160,33 @@ File bổ sung `lab/tests/student/test_extra_cases.py` chứa:
 
 Ở lần thử đầu, biến thể 3 và 4 **không** bị bắt: test compact chỉ có 6 message nên ghi chú nguyên văn còn giữ tên, còn câu correction đặt địa danh mới ở cuối nên "fact sau thắng" che lỗi. Tôi đã sửa test (12 message, thêm câu "ở Cần Thơ chứ không còn ở Hải Phòng") rồi chạy lại để xác nhận cả hai bị bắt.
 
+Với các phần thêm ở lần rà soát sau, ba biến thể nữa cũng bị bắt: (6) bỏ xử lý key `_remove`: 1 test fail; (7) bỏ dòng `Topics:` khỏi summary: 1 test fail; (8) tắt decay: 1 test fail.
+
 **Lỗi đã tìm và sửa trong quá trình làm.**
 
 - Câu "Mình ở Đà Nẵng và đang làm backend engineer cho startup AI." ban đầu không trích được fact nào. Nguyên nhân: regex đuôi câu hỏi dùng `re.I`, nên "AI." ở cuối câu bị hiểu là đại từ nghi vấn "ai", và cả câu bị coi là câu hỏi. Cách sửa: bỏ `re.I` ở `_QUESTION_TAIL`, vì từ nghi vấn ở cuối câu luôn viết thường. Bằng chứng kiểm lại: `test_extraction_out_of_dataset_phrasings` có ca "Mình ở Huế và làm kỹ sư AI.", và hồ sơ ở conversation đầu ghi đúng Đà Nẵng / backend engineer.
 - Câu "giờ chuyển sang MLOps engineer" không được nhận. Nguyên nhân: regex chức danh tiếng Anh nuốt cả từ không dấu "sang" vào chức danh, nên mất từ gợi ý đứng trước. Cách sửa: bỏ các từ tiếng Việt không dấu khỏi đầu chức danh.
 - Test autograder `test_advanced_recalls_after_instance_restart` fail ở lần chạy đầu. Câu hỏi "nơi mình đang sống" không khớp từ khóa location, nên câu trả lời chỉ có tên. Cách sửa: thêm mẫu `nơi … sống` và `đang sống`. Sau khi sửa, cả 27 test autograder pass.
+- Khi rà soát lại bản đã nộp (`9099602`), tôi thử thêm các ca biên và tìm ra bốn lỗi, đã sửa ở commit `4329a56`:
+  1. "Đừng dùng bullet nữa…" bị bỏ qua, và agent còn xác nhận lại "dạng bullet". Nay mục đó bị xoá khỏi `User.md` và câu trả lời không còn dạng bullet.
+  2. "Mình không còn thích Rust nữa." không xoá được Rust khỏi mối quan tâm. Nay đã xoá được.
+  3. "Mình vừa đổi tên thành Hoàng Nam." không được nhận, nên agent trả lời "chưa có thông tin" về tên. Nay đã nhận.
+  4. Summary làm mất tên các chủ đề dài sau khi ghi chú trôi đi. Nay summary có thêm dòng `Topics:`.
 
-Log: [`lab/results/pytest-core.txt`](../../lab/results/pytest-core.txt) (27 passed), [`lab/results/pytest-student.txt`](../../lab/results/pytest-student.txt) (8 passed).
+  Bằng chứng: các test tương ứng trong `test_extra_cases.py`. Recall trên hai dataset vẫn là 1.0. Số prompt của Advanced đổi nhẹ: Stress tăng từ 9135 lên 9322 vì summary có thêm dòng `Topics:`; Standard giảm từ 25811 xuống 25606 vì câu xác nhận giờ chỉ nhắc fact vừa trích, không in lại cả danh sách đã gộp.
+
+Log: [`lab/results/pytest-core.txt`](../../lab/results/pytest-core.txt) (27 passed), [`lab/results/pytest-student.txt`](../../lab/results/pytest-student.txt) (12 passed).
 
 ## Bonus và tự đánh giá
 
 - **B1 — Confidence threshold (đã làm).** `extract_profile_candidates` gán confidence 0.5 cho câu có từ rào đón ("hình như", "có lẽ", "chắc là", "không chắc", "có thể là"…) và 0.9 cho câu khẳng định thường. Advanced chỉ ghi fact có confidence ≥ `config.confidence_threshold` (mặc định 0.7). Phép đối chứng nằm trong `test_confidence_threshold_controls_profile_writes`: cùng câu "Hình như mình sống ở Đà Lạt." với ngưỡng 0.7 thì `User.md` không được tạo (0 byte) và câu trả lời không có Đà Lạt; với ngưỡng 0.4 thì hồ sơ được ghi và câu trả lời có Đà Lạt. Lợi ích là tránh ghi fact không chắc chắn. Rủi ro là danh sách từ rào đón cố định, chưa hiệu chỉnh trên dữ liệu thật, và có thể bỏ sót một fact đúng nói kiểu dè dặt.
-- **B2 — Memory decay**: không thực hiện.
+- **B2 — Memory decay (đã làm, tắt mặc định).** Đặt `agent.decay_ttl_seconds = N` để bật. Mỗi lần user nhắc tới một field, thời điểm xác nhận của field đó được lưu lại trong `memory_meta.json` cạnh `User.md`. Field thuộc nhóm "mềm" (`interests`, `response_style`, `favorite_drink`, `favorite_food`, `pet`) không được nhắc lại quá N giây sẽ bị xoá khỏi `User.md` trước khi agent trả lời. Tên, nơi ở và nghề **không bao giờ** decay, vì đó là fact định danh và chỉ đổi khi có correction tường minh. Đồng hồ `agent.clock` thay được, nên test xác định hoàn toàn. Phép đối chứng nằm trong `test_memory_decay_expires_unconfirmed_soft_facts`, với TTL 100 giây:
+  - đồ uống không được nhắc lại sau 150 giây thì bị quên;
+  - món ăn được nhắc lại ở giây thứ 80 nên vẫn được nhớ;
+  - tên và nơi ở vẫn còn sau 9000 giây;
+  - `test_memory_decay_disabled_by_default` kiểm tra rằng khi tắt decay, fact còn nguyên và không có file meta.
+
+  Tác động lên recall: benchmark chạy với decay tắt nên số liệu không đổi. Nếu bật decay với TTL ngắn hơn khoảng cách giữa các phiên, recall của preference sẽ giảm. Rủi ro chính là quên một fact vẫn còn đúng chỉ vì user không nhắc lại, ví dụ món ăn yêu thích ít khi được nói tới. Vì vậy decay chỉ áp cho preference mềm và mặc định tắt.
 - **B3 — Live mode**: không thực hiện. Core luôn offline, không có log live và không có secret.
 
 **Tự chấm** (TA chấm chính thức):
@@ -178,18 +195,19 @@ Log: [`lab/results/pytest-core.txt`](../../lab/results/pytest-core.txt) (27 pass
 |---|---|---:|---|
 | C1 | Estimator | 5/5 | test `cp1` pass |
 | C2 | CRUD + path | 10/10 | gồm isolation, ID không an toàn |
-| C3 | Compact | 13/15 | giữ recent, kế thừa fact, giảm prompt; summary làm mất nội dung chủ đề dài (đã nêu ở trên) |
+| C3 | Compact | 14/15 | giữ recent, kế thừa fact và chủ đề, giảm prompt; summary vẫn mất phần diễn giải dài |
 | C4 | Baseline | 10/10 | |
 | C5 | Persistent recall | 15/15 | |
-| C6 | Correction/nhiễu/tách user | 9/10 | quy tắc có thể sai với cách nói lạ; chưa xóa được preference dạng danh sách |
+| C6 | Correction/nhiễu/tách user | 9/10 | quy tắc có thể sai với cách nói lạ |
 | C7 | Định nghĩa chỉ số | 10/10 | |
 | C8 | Giao thức benchmark | 10/10 | test spy pass, hai lần chạy giống nhau |
 | C9 | Test cá nhân | 5/5 | đã qua mutation test |
 | C10 | Báo cáo/bằng chứng | 9/10 | |
-| | **Bắt buộc** | **96/100** | |
+| | **Bắt buộc** | **97/100** | |
 | B1 | Confidence threshold | 2/3 | có đối chứng; ngưỡng/từ rào đón chưa hiệu chỉnh |
-| B2, B3 | | 0 | không làm |
-| | **Bonus** | **2/10** | |
+| B2 | Memory decay | 2/3 | test thời gian xác định, có đối chứng bật/tắt; TTL chưa hiệu chỉnh |
+| B3 | Live mode | 0/4 | không làm |
+| | **Bonus** | **4/10** | |
 
 ## AI, tài liệu tham khảo và khó khăn
 
